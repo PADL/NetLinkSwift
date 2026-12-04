@@ -688,6 +688,12 @@ public struct NLAddress: Sendable, NLObjectConstructible, CustomStringConvertibl
     Int(rtnl_addr_get_scope(addr))
   }
 
+  /// The address's `IFA_F_*` flags, such as `IFA_F_TENTATIVE` while IPv6 duplicate address
+  /// detection is under way and `IFA_F_TEMPORARY` for a privacy address (RFC 8981).
+  public var flags: UInt32 {
+    UInt32(rtnl_addr_get_flags(addr))
+  }
+
   private func _getSocketAddress(for addr: OpaquePointer?) throws -> SocketAddress {
     guard let addr else { throw Errno.noSuchFileOrDirectory }
 
