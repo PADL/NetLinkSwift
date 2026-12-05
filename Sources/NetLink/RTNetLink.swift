@@ -627,6 +627,53 @@ public extension NLSocket {
       rtnl_link_release(_sk, slave._obj)
     }
   }
+
+  /// Sets a link administratively up or down, as `ip link set up` or `down`: RTM_SETLINK with
+  /// IFF_UP alone in the change mask, so the link's other flags are left as they are. A kernel
+  /// error throws its `Errno`: ENODEV (`Errno.operationNotSupportedByDevice`) for a link that
+  /// does not exist.
+  func setLink(index: Int, up: Bool) async throws {
+    try await ackRequest(message: _setLinkUpMessage(index: index, name: nil, up: up))
+  }
+
+  /// Sets the link named `name` administratively up or down, as `setLink(index:up:)` does.
+  func setLink(name: String, up: Bool) async throws {
+    try await ackRequest(message: _setLinkUpMessage(index: 0, name: name, up: up))
+  }
+
+  /// Deletes a link, as `ip link delete`: RTM_DELLINK. A link that does not exist throws ENODEV
+  /// (`Errno.operationNotSupportedByDevice`), which a caller to whom an absent link is success
+  /// catches; one the kernel cannot delete, such as a physical interface, throws EOPNOTSUPP.
+  func deleteLink(index: Int) async throws {
+    try await ackRequest(message: _deleteLinkMessage(index: index, name: nil))
+  }
+
+  /// Deletes the link named `name`, as `deleteLink(index:)` does.
+  func deleteLink(name: String) async throws {
+    try await ackRequest(message: _deleteLinkMessage(index: 0, name: name))
+  }
+}
+
+extension NLSocket {
+  /// A link is named by its index or, when the index is 0, by IFLA_IFNAME.
+  func _setLinkUpMessage(index: Int, name: String?, up: Bool) throws -> NLMessage {
+    let message = try NLMessage(socket: self, type: RTM_SETLINK, flags: [.request, .ack])
+    try message.appendIfInfo(
+      family: sa_family_t(AF_UNSPEC),
+      index: index,
+      flags: up ? UInt32(IFF_UP) : 0,
+      change: UInt32(IFF_UP)
+    )
+    if let name { try message.put(string: name, for: CInt(IFLA_IFNAME)) }
+    return message
+  }
+
+  func _deleteLinkMessage(index: Int, name: String?) throws -> NLMessage {
+    let message = try NLMessage(socket: self, type: RTM_DELLINK, flags: [.request, .ack])
+    try message.appendIfInfo(family: sa_family_t(AF_UNSPEC), index: index)
+    if let name { try message.put(string: name, for: CInt(IFLA_IFNAME)) }
+    return message
+  }
 }
 
 public enum RTNLLinkMessage: NLObjectConstructible, Sendable {
